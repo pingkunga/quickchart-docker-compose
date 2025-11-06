@@ -1,0 +1,67 @@
+# Template: /etc/nginx/conf.d.template/quickchart.conf.template
+# This file is rendered at container start by envsubst to /etc/nginx/conf.d/quickchart.conf
+# Template variables: $DOMAIN, $API_KEY
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 80 default_server;
+    server_name $DOMAIN;
+
+    # Basic API key check: header X-API-Key or query param api_key
+    set $client_key $http_x_api_key;
+    if ($client_key = "") {
+        set $client_key $arg_api_key;
+    }
+
+    if ($client_key != "$API_KEY") {
+        return 401 '{"error":"invalid_api_key"}';
+    }
+
+    # Global protections
+    limit_req zone=one burst=20 nodelay;
+    proxy_cache quickchart_cache;
+    proxy_cache_valid 200 302 10m;
+    proxy_cache_valid 404 1m;
+    # Note: including $host and $request_uri in cache key. If you use api_key in query,
+    # consider switching to header-only auth (so cache is not fragmented by api_key).
+    proxy_cache_key "$scheme$request_method$host$request_uri";
+
+    client_max_body_size 10M;
+
+    access_log /var/log/nginx/quickchart.access.log;
+    error_log  /var/log/nginx/quickchart.error.log warn;
+
+    location / {
+        proxy_pass http://quickchart:3000;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+
+        proxy_buffering off;
+
+        proxy_connect_timeout 10s;
+        proxy_send_timeout 120s;
+        proxy_read_timeout 120s;
+
+        proxy_max_temp_file_size 0;
+    }
+
+    location /health {
+        proxy_pass http://quickchart:3000/health;
+        proxy_set_header Host $host;
+    }
+
+    location /healthcheck {
+        proxy_pass http://quickchart:3000/;
+        proxy_set_header Host $host;
+    }
+}

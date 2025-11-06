@@ -1,0 +1,64 @@
+services:
+  quickchart:
+    image: ianw/quickchart:latest
+    container_name: quickchart
+    restart: unless-stopped
+    networks:
+      - quickchart_network
+    environment:
+      - PORT=3000
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:3000/', (res) => { process.exit(res.statusCode === 200 ? 0 : 1); }).on('error', () => process.exit(1));\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: nginx-quickchart
+    restart: unless-stopped
+    depends_on:
+      - quickchart
+    env_file:
+      - .env
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d.template:ro
+      - ./nginx/render-and-start.sh:/usr/local/bin/render-and-start.sh:ro
+      - nginx_cache:/var/cache/nginx
+    networks:
+      - quickchart_network
+    ports:
+      - "8080:80"   # optional: for local testing; Cloudflared will route to nginx internally
+    command: ["/usr/local/bin/render-and-start.sh"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  #cloudflared:
+  #  image: cloudflare/cloudflared:latest
+  #  container_name: cloudflared
+  #  restart: unless-stopped
+  # depends_on:
+  #    - nginx
+  # volumes:
+  #    - ./cloudflared:/etc/cloudflared:ro
+  #  command: tunnel --config /etc/cloudflared/config.yml run
+  #  networks:
+  #    - quickchart_network
+  #  environment:
+  #    - TUNNEL_TOKEN=${TUNNEL_TOKEN}  # optional for token-based tunnels
+
+volumes:
+  nginx_cache:
+
+networks:
+  quickchart_network:
+    driver: bridge

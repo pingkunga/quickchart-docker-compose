@@ -1,0 +1,9 @@
+# cloudflared ingress config (place at ./cloudflared/config.yml)
+# Replace TUNNEL_ID and the credentials filename accordingly.
+tunnel: TUNNEL_ID_PLACEHOLDER
+credentials-file: /etc/cloudflared/TUNNEL_ID_PLACEHOLDER.json
+
+ingress:
+  - hostname: example.com   # replace with your DOMAIN or add multiple entries
+    service: http://nginx:80
+  - service: http_status:404
